@@ -1,0 +1,20 @@
+# Metin dosyaları için satır sonu normalizasyonu
+* text=auto eol=lf
+
+*.md    text eol=lf
+*.yml   text eol=lf
+*.yaml  text eol=lf
+*.sh    text eol=lf
+*.ps1   text eol=crlf
+.gitattributes text eol=lf
+.gitignore     text eol=lf
+
+# Doküman ve ofis dosyaları ikili (binary) olarak ele alınır
+*.pdf   binary
+*.docx  binary
+*.xlsx  binary
+*.pptx  binary
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary

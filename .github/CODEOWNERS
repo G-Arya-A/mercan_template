@@ -1,0 +1,20 @@
+# CODEOWNERS
+#
+# ÖNEMLİ: Bu dosyadaki tüm değerler YER TUTUCUDUR (placeholder). Gerçek kişi
+# veya e-posta adresi İÇERMEZ. Repository oluşturulduktan sonra bu değerleri
+# gerçek GitHub kullanıcı adları veya takımlarıyla değiştirin.
+# Detaylar için docs/REPOSITORY_SETUP.md dosyasına bakın.
+
+# Varsayılan olarak tüm değişiklikler takım lideri ve birim lideri tarafından
+# gözden geçirilmelidir.
+*   @team-leader-placeholder @unit-leader-placeholder
+
+# Gömülü yazılım kaynak kodu (varsa) gömülü yazılım takımı tarafından
+# gözden geçirilmelidir.
+/src/   @embedded-software-team-placeholder
+
+# Dokümantasyon ve süreç dosyaları
+/docs/                          @team-leader-placeholder
+/.github/                       @unit-leader-placeholder
+/.github/ISSUE_TEMPLATE/        @team-leader-placeholder @unit-leader-placeholder
+/.github/workflows/             @unit-leader-placeholder

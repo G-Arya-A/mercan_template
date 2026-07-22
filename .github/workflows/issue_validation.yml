@@ -1,0 +1,122 @@
+name: Issue Doğrulama
+
+# Bu workflow, issue formlarından gelen temel eksiklikleri ve çelişkili durum
+# etiketlerini kontrol eder. Türkçe uyarı yorumları yazar.
+#
+# ÖNEMLİ (Advisory / Uyarı Amaçlı): GitHub Actions, kullanıcıların issue içeriğini
+# veya etiketlerini değiştirmesini engelleyemez. Bu workflow yalnızca uyarı yorumu
+# yazabilir ve gerekliyse issue'yu yeniden açabilir; alan doğrulaması "advisory"
+# niteliktedir, kesin bir zorlama mekanizması değildir. Detaylar için
+# docs/LIMITATIONS.md dosyasına bakın.
+
+on:
+  issues:
+    types: [opened, edited, labeled, unlabeled, closed, reopened]
+
+permissions:
+  issues: write
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Issue içeriğini ve etiketlerini kontrol et
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const issue = context.payload.issue;
+            const labels = issue.labels.map(l => l.name);
+            const statusLabels = labels.filter(l => l.startsWith('status:'));
+            const body = issue.body || '';
+            const warnings = [];
+
+            // 1) Çelişkili / birden fazla status etiketi kontrolü
+            if (statusLabels.length > 1) {
+              warnings.push(
+                `⚠️ **Birden fazla durum (status) etiketi tespit edildi:** ${statusLabels.join(', ')}\n` +
+                `Bir issue'da aynı anda yalnızca **bir** \`status:*\` etiketi bulunmalıdır. ` +
+                `Lütfen fazla olan etiketleri kaldırın. (Bkz. docs/STATUS_GUIDE.md)`
+              );
+            }
+
+            // 2) Zorunlu kabul edilen anahtar kelimelerin gövdede bulunup bulunmadığını kontrol et
+            //    (Form alanlarının GitHub tarafından zorunlu tutulamadığı durumlar için advisory kontrol)
+            const requiredKeywords = [
+              { key: 'Kabul Kriterleri', hint: 'Kabul kriterleri bölümü boş görünüyor.' },
+              { key: 'Takım Lideri', hint: 'Takım lideri bilgisi eksik görünüyor.' },
+              { key: 'Birim Lideri', hint: 'Birim lideri bilgisi eksik görünüyor.' },
+            ];
+            if (context.payload.action === 'opened' || context.payload.action === 'edited') {
+              for (const item of requiredKeywords) {
+                if (!body.includes(item.key)) {
+                  warnings.push(`⚠️ ${item.hint} (Beklenen bölüm: "${item.key}")`);
+                }
+              }
+            }
+
+            // 3) "Tamamlandı" durumu için onay etiketlerinin varlığını kontrol et
+            if (statusLabels.includes('status:completed')) {
+              const hasTeamLeaderApproval = labels.includes('approval:team-leader');
+              const hasUnitLeaderApproval = labels.includes('approval:unit-leader');
+              if (!hasTeamLeaderApproval || !hasUnitLeaderApproval) {
+                warnings.push(
+                  `⚠️ **"Tamamlandı" durumu için gerekli onay etiketleri eksik.**\n` +
+                  `- Takım lideri onayı (\`approval:team-leader\`): ${hasTeamLeaderApproval ? '✅ Mevcut' : '❌ Eksik'}\n` +
+                  `- Birim lideri onayı (\`approval:unit-leader\`): ${hasUnitLeaderApproval ? '✅ Mevcut' : '❌ Eksik'}\n` +
+                  `Detaylar için docs/APPROVAL_PROCESS.md dosyasına bakın.`
+                );
+              }
+              if (!labels.includes('status:sent') && !body.includes('Gönderildi')) {
+                warnings.push(
+                  `⚠️ Issue "Tamamlandı" olarak işaretlenmiş ancak dokümanın gönderildiğine ` +
+                  `dair bir işaret bulunamadı. Bkz. docs/APPROVAL_PROCESS.md ("Gönderildi" aşaması).`
+                );
+              }
+            }
+
+            // 4) Issue, gerekli onaylar/gönderim olmadan kapatılmışsa yeniden aç
+            if (context.payload.action === 'closed') {
+              const hasTeamLeaderApproval = labels.includes('approval:team-leader');
+              const hasUnitLeaderApproval = labels.includes('approval:unit-leader');
+              const isCompleted = statusLabels.includes('status:completed');
+              const isSent = labels.includes('status:sent');
+
+              if (!isCompleted || !hasTeamLeaderApproval || !hasUnitLeaderApproval) {
+                await github.rest.issues.update({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: issue.number,
+                  state: 'open',
+                });
+                await github.rest.issues.createComment({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: issue.number,
+                  body:
+                    `🔄 **Bu issue otomatik olarak yeniden açıldı.**\n\n` +
+                    `Gerekli tamamlanma koşulları sağlanmadan kapatılmış görünüyor:\n` +
+                    `- "Tamamlandı" durum etiketi: ${isCompleted ? '✅' : '❌'}\n` +
+                    `- Takım lideri onayı: ${hasTeamLeaderApproval ? '✅' : '❌'}\n` +
+                    `- Birim lideri onayı: ${hasUnitLeaderApproval ? '✅' : '❌'}\n` +
+                    `- Gönderim işareti: ${isSent ? '✅' : '❌'}\n\n` +
+                    `Lütfen eksik adımları tamamladıktan sonra issue'yu tekrar kapatın. ` +
+                    `Detaylar için docs/DEFINITION_OF_DONE (README) ve docs/APPROVAL_PROCESS.md dosyalarına bakın.\n\n` +
+                    `_Bu bir advisory (uyarı amaçlı) otomasyondur; GitHub izinleri elverdiği ölçüde çalışır._`,
+                });
+              }
+            }
+
+            // Uyarıları tek bir yorum olarak yaz (yorum kalabalığını önlemek için)
+            if (warnings.length > 0 && context.payload.action !== 'closed') {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                body:
+                  `### 🔍 Otomatik Issue Kontrolü\n\n` +
+                  warnings.join('\n\n') +
+                  `\n\n---\n_Bu otomatik kontrol advisory (uyarı amaçlı) niteliktedir; issue'yu engellemez, ` +
+                  `sadece eksikleri hatırlatır. Bkz. docs/LIMITATIONS.md._`,
+              });
+            }

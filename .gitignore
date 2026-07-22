@@ -1,0 +1,38 @@
+# İşletim sistemi dosyaları
+.DS_Store
+Thumbs.db
+Desktop.ini
+ehthumbs.db
+
+# Editör / IDE
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+*~
+
+# Geçici / yedek dosyalar
+*.tmp
+*.bak
+*.log
+*~$*
+
+# Ortam / gizli bilgi dosyaları
+.env
+.env.*
+*.local
+
+# Arşiv ve derleme çıktıları (bu repository kaynak kod içermez, ancak
+# ekip üyeleri yerel araçlar kullanabilir diye genel kurallar eklenmiştir)
+*.zip
+*.7z
+*.rar
+/build/
+/dist/
+/out/
+
+# Ofis dosyalarının otomatik kayıt/geçici sürümleri
+~$*.docx
+~$*.xlsx
+~$*.pptx

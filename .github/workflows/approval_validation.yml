@@ -1,0 +1,98 @@
+name: Onay Doğrulama
+
+# Bu workflow, durum etiketi geçişlerinde onay sırasının (Takım Lideri -> Birim
+# Lideri -> Gönderildi -> Tamamlandı) korunup korunmadığını kontrol eder ve
+# eksik onaylar için Türkçe uyarı yorumu yazar.
+#
+# ÖNEMLİ (Advisory): GitHub Actions, bir etiketin eklenmesini/issue durumunun
+# değişmesini engelleyemez (bunu yapabilmek için branch protection benzeri bir
+# "required status" mekanizması issue'lar için mevcut değildir). Bu nedenle bu
+# workflow yalnızca **uyarı** verir; geçersiz geçişi geri almaz. Detaylar için
+# docs/LIMITATIONS.md.
+
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  issues: write
+  contents: read
+
+jobs:
+  validate-approval-order:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Onay sırasını kontrol et
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const issue = context.payload.issue;
+            const newLabel = context.payload.label.name;
+            const labels = issue.labels.map(l => l.name);
+            const hasTeamLeaderApproval = labels.includes('approval:team-leader');
+            const hasUnitLeaderApproval = labels.includes('approval:unit-leader');
+
+            const messages = [];
+
+            // Birim Lideri Kontrolü aşamasına geçildiğinde Takım Lideri onayı var mı?
+            if (newLabel === 'status:unit-leader-review' && !hasTeamLeaderApproval) {
+              messages.push(
+                `⚠️ **Geçersiz durum geçişi olabilir:** \`status:unit-leader-review\` etiketi ` +
+                `eklendi ancak \`approval:team-leader\` etiketi bulunamadı.\n` +
+                `Birim Lideri Kontrolü aşamasına geçmeden önce Takım Lideri onayının ` +
+                `alınmış olması gerekir. Bkz. docs/APPROVAL_PROCESS.md.`
+              );
+            }
+
+            // Gönderime Hazır aşamasına geçildiğinde Birim Lideri onayı var mı?
+            if (newLabel === 'status:ready-for-delivery' && !hasUnitLeaderApproval) {
+              messages.push(
+                `⚠️ **Geçersiz durum geçişi olabilir:** \`status:ready-for-delivery\` etiketi ` +
+                `eklendi ancak \`approval:unit-leader\` etiketi bulunamadı.\n` +
+                `Gönderime Hazır durumuna geçmeden önce Birim Lideri onayının alınmış ` +
+                `olması gerekir. Bkz. docs/APPROVAL_PROCESS.md.`
+              );
+            }
+
+            // Gönderildi aşamasına, Gönderime Hazır etiketi hiç olmadan geçilmiş mi?
+            if (newLabel === 'status:sent' &&
+                !labels.includes('status:ready-for-delivery') &&
+                !(issue.body || '').includes('Gönderime Hazır')) {
+              messages.push(
+                `⚠️ Doküman "Gönderildi" olarak işaretlendi ancak "Gönderime Hazır" ` +
+                `aşamasından geçtiğine dair bir işaret bulunamadı. Sıralamayı kontrol edin. ` +
+                `Bkz. docs/WORKFLOW.md (Durum Geçişleri tablosu).`
+              );
+            }
+
+            // Tamamlandı aşamasına, Gönderildi hiç olmadan geçilmiş mi?
+            if (newLabel === 'status:completed' && !labels.includes('status:sent')) {
+              messages.push(
+                `⚠️ Issue "Tamamlandı" olarak işaretlendi ancak \`status:sent\` (Gönderildi) ` +
+                `etiketi bulunamadı. Bir issue, doküman gönderilmeden Tamamlandı durumuna ` +
+                `geçmemelidir. Bkz. docs/APPROVAL_PROCESS.md ve docs/WORKFLOW.md.`
+              );
+            }
+
+            // Revize Gerekli sonrası doğrudan Tamamlandı'ya dönüş kontrolü
+            if (newLabel === 'status:completed' && labels.includes('status:revision-required')) {
+              messages.push(
+                `⚠️ **Geçersiz durum geçişi:** Issue hâlâ \`status:revision-required\` etiketini ` +
+                `taşırken \`status:completed\` etiketi eklendi. "Revize Gerekli" durumundan ` +
+                `doğrudan "Tamamlandı" durumuna geçilemez; önce revizyonun tamamlanması ve ` +
+                `\`status:revision-required\` etiketinin kaldırılması gerekir.`
+              );
+            }
+
+            if (messages.length > 0) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                body:
+                  `### 🔍 Onay Sırası Kontrolü\n\n` +
+                  messages.join('\n\n') +
+                  `\n\n---\n_Bu kontrol advisory (uyarı amaçlı) niteliktedir; GitHub Actions ` +
+                  `etiket eklemeyi teknik olarak engelleyemez, yalnızca uyarır. Bkz. docs/LIMITATIONS.md._`,
+              });
+            }

@@ -1,0 +1,86 @@
+name: Revizyon İş Akışı
+
+# Bir issue "status:revision-required" (Revize Gerekli) etiketini aldığında:
+#  - Issue kapalıysa yeniden açar.
+#  - "status:completed" gibi çelişen durum etiketleri varsa uyarı yazar (advisory).
+#  - Revizyon sürecinin nasıl ilerlemesi gerektiğini hatırlatan bir yorum ekler.
+#
+# ÖNEMLİ (Advisory): Bu workflow çelişen etiketleri otomatik silmez; yalnızca
+# uyarı verir. Etiket temizliği manuel olarak yapılmalıdır. Bkz. docs/LIMITATIONS.md.
+
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  issues: write
+  contents: read
+
+jobs:
+  handle-revision:
+    if: github.event.label.name == 'status:revision-required'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Revize Gerekli durumunu işle
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const issue = context.payload.issue;
+            const labels = issue.labels.map(l => l.name);
+
+            // Issue kapalıysa yeniden aç
+            if (issue.state === 'closed') {
+              await github.rest.issues.update({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                state: 'open',
+              });
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                body:
+                  `🔄 **"Revize Gerekli" etiketi eklendiği için bu issue otomatik olarak yeniden açıldı.**\n\n` +
+                  `Revizyon süreci tamamlanana kadar issue açık kalmalıdır. Detaylar için ` +
+                  `docs/REVISION_PROCESS.md dosyasına bakın.`,
+              });
+            }
+
+            // Çelişen durum etiketleri kontrolü
+            const conflicting = labels.filter(l =>
+              l.startsWith('status:') && l !== 'status:revision-required'
+            );
+            if (conflicting.length > 0) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                body:
+                  `⚠️ **Çelişen durum etiketleri tespit edildi:** ${conflicting.join(', ')}\n\n` +
+                  `"Revize Gerekli" etiketi eklendiğinde, önceki \`status:*\` etiketlerinin ` +
+                  `kaldırılması gerekir (yalnızca \`status:revision-required\` kalmalıdır). ` +
+                  `Lütfen etiketleri manuel olarak güncelleyin.\n\n` +
+                  `_Bu bir advisory (uyarı amaçlı) kontroldür; etiketler otomatik silinmez._`,
+              });
+            }
+
+            // Hatırlatma yorumu: revizyon süreci adımları
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issue.number,
+              body:
+                `### 🔁 Revizyon Süreci Başlatıldı\n\n` +
+                `Bu issue "Revize Gerekli" durumuna alındı. Lütfen aşağıdaki bilgilerin ` +
+                `issue içinde kayıtlı olduğundan emin olun:\n\n` +
+                `- [ ] Revizyon talep eden kişi\n` +
+                `- [ ] Revizyon nedeni\n` +
+                `- [ ] Revizyon numarası\n` +
+                `- [ ] Revizyon talep tarihi\n` +
+                `- [ ] Revizyon için son tarih (varsa)\n` +
+                `- [ ] İşin döneceği aşama (Geliştirme / Test Planı / Kod Gözden Geçirme / Takım Lideri Kontrolü)\n\n` +
+                `Revizyon tamamlandığında iş, "Tamamlandı" durumuna **doğrudan geçemez**; ` +
+                `yeniden Takım Lideri Kontrolü ve Birim Lideri Kontrolü aşamalarından geçmelidir. ` +
+                `Detaylar için [REVISION_PROCESS.md](../../docs/REVISION_PROCESS.md).`,
+            });

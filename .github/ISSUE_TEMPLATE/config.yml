@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: "📚 Doküman Kontrol Kılavuzu"
+    url: "https://github.com/OWNER/REPO/tree/main/docs/company-document-control-guide"
+    about: "Şirkete özel doküman kontrol kılavuzuna buradan ulaşabilirsiniz (repository oluşturulduktan sonra bağlantıyı güncelleyin)."
+  - name: "📖 İş Akışı Kılavuzu"
+    url: "https://github.com/OWNER/REPO/blob/main/docs/WORKFLOW.md"
+    about: "Durumlar, aşamalar ve iş akışı hakkında detaylı bilgi için WORKFLOW.md dosyasına bakın (repository oluşturulduktan sonra bağlantıyı güncelleyin)."
